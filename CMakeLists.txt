@@ -25,29 +25,29 @@ find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 
 # Install Python package
-ament_python_install_package(trotbot)
+ament_python_install_package(hal)
 
 # Install Python executables
 install(PROGRAMS
-  trotbot/hal/interfaces/servo_interface.py
+  hal/interfaces/servo_interface.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME servo_interface
 )
 
 install(PROGRAMS
-  trotbot/hal/utils/calibrate_servos.py
+  hal/utils/calibrate_servos.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME calibrate_servos
 )
 
 install(PROGRAMS
-  trotbot/hal/utils/calibrate_tool.py
+  hal/utils/calibrate_tool.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME calibrate_tool
 )
 
 install(PROGRAMS
-  trotbot/hal/utils/calibration_status.py
+  hal/utils/calibration_status.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME calibration_status
 )

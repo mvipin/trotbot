@@ -6,7 +6,7 @@ Check current servo calibration status and display calibration values
 
 import sys
 import json
-from trotbot.hal.hardware import servo_calibration
+from hal.hardware import servo_calibration
 
 def main():
     """Display current calibration status and values"""

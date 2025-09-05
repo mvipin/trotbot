@@ -1,6 +1,6 @@
 import numpy as np
-from trotbot.hal.hardware.servo_calibration import MICROS_PER_RAD, NEUTRAL_ANGLE_DEGREES
-from trotbot.hal.hardware.hardware_config import PS4_COLOR, PS4_DEACTIVATED_COLOR
+from hal.hardware.servo_calibration import MICROS_PER_RAD, NEUTRAL_ANGLE_DEGREES
+from hal.hardware.hardware_config import PS4_COLOR, PS4_DEACTIVATED_COLOR
 from enum import Enum
 
 # TODO: put these somewhere else

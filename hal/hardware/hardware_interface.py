@@ -1,10 +1,10 @@
-from trotbot.hal.hardware.config import ServoParams, PWMParams
+from hal.hardware.config import ServoParams, PWMParams
 import numpy as np
 import logging
 
 # Try to import Adafruit servo controller
 try:
-    from trotbot.hal.hardware.adafruit_servo_controller import AdafruitServoController, is_adafruit_available
+    from hal.hardware.adafruit_servo_controller import AdafruitServoController, is_adafruit_available
     ADAFRUIT_AVAILABLE = is_adafruit_available()
 except ImportError:
     ADAFRUIT_AVAILABLE = False

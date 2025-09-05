@@ -4,8 +4,8 @@ TrotBot Servo Calibration Tool
 Interactive servo calibration for TrotBot quadruped robot
 """
 
-from trotbot.hal.hardware.hardware_interface import HardwareInterface
-from trotbot.hal.hardware import servo_calibration
+from hal.hardware.hardware_interface import HardwareInterface
+from hal.hardware import servo_calibration
 import numpy as np
 
 

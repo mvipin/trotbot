@@ -21,7 +21,7 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from trajectory_msgs.msg import JointTrajectory
-from trotbot.hal.hardware.hardware_interface import HardwareInterface
+from hal.hardware.hardware_interface import HardwareInterface
 
 
 class ServoInterface(Node):

@@ -12,8 +12,8 @@ import math
 import argparse
 
 # Import TrotBot HAL modules
-from trotbot.hal.hardware.hardware_interface import HardwareInterface
-from trotbot.hal.hardware.config import ServoParams, PWMParams
+from hal.hardware.hardware_interface import HardwareInterface
+from hal.hardware.config import ServoParams, PWMParams
 
 
 class TrotBotLegKinematics:

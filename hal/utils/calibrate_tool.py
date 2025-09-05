@@ -15,8 +15,8 @@ import sys
 
 import numpy as np
 from pathlib import Path
-from trotbot.hal.hardware.hardware_interface import HardwareInterface
-from trotbot.hal.hardware import servo_calibration
+from hal.hardware.hardware_interface import HardwareInterface
+from hal.hardware import servo_calibration
 
 
 class LegPositionScale:
