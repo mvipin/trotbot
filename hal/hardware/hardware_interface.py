@@ -108,21 +108,34 @@ def angle_to_pwm(angle, servo_params, axis_index, leg_index):
             + servo_params.micros_per_rad * angle_deviation
     )
 
-    # DEBUG: Print calibration application for first few calls
-    if hasattr(angle_to_pwm, 'debug_count'):
-        angle_to_pwm.debug_count += 1
-    else:
-        angle_to_pwm.debug_count = 1
+    # Smart logging: only log when joint angles change significantly (used by both servo_interface and calibrate_tool)
+    if not hasattr(angle_to_pwm, 'last_angles'):
+        angle_to_pwm.last_angles = {}
+        angle_to_pwm.log_count = 0
 
-    if angle_to_pwm.debug_count <= 12:  # Print first 12 servo commands (one full set)
+    angle_to_pwm.log_count += 1
+
+    # Create unique key for this joint
+    joint_key = f"{leg_index}_{axis_index}"
+    angle_deg = angle * 180.0 / 3.14159
+
+    # Check if this is first time or angle changed significantly (>5 degrees)
+    should_log = False
+    if joint_key not in angle_to_pwm.last_angles:
+        should_log = True  # First time for this joint
+    else:
+        angle_change = abs(angle_deg - angle_to_pwm.last_angles[joint_key])
+        if angle_change > 5.0:  # 5 degree threshold
+            should_log = True
+
+    if should_log:
+        angle_to_pwm.last_angles[joint_key] = angle_deg
         leg_names = ["FR", "FL", "BR", "BL"]
-        joint_names = ["Abd", "Thigh", "Calf"]
-        print(f"🔧 PWM Calc [{leg_names[leg_index]}-{joint_names[axis_index]}]: "
-              f"angle={angle:.4f}rad ({angle*180/3.14159:.1f}°), "
-              f"neutral={neutral_angle:.4f}rad ({neutral_angle*180/3.14159:.1f}°), "
-              f"mult={multiplier:.1f}, "
-              f"deviation={angle_deviation:.4f}, "
-              f"pwm={pulse_width_micros:.0f}μs")
+        joint_names = ["Hip", "Thigh", "Calf"]
+        neutral_deg = neutral_angle * 180.0 / 3.14159
+
+        print(f"🔧 Servo [{leg_names[leg_index]}-{joint_names[axis_index]}]: "
+              f"{angle_deg:+6.1f}° (neutral: {neutral_deg:+5.1f}°) → {pulse_width_micros:.0f}μs")
 
     return pulse_width_micros
 
