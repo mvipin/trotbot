@@ -19,6 +19,7 @@
 
 import numpy as np
 import rclpy
+import time
 from rclpy.node import Node
 from trajectory_msgs.msg import JointTrajectory
 from hal.hardware.hardware_interface import HardwareInterface
@@ -31,6 +32,10 @@ class ServoInterface(Node):
             JointTrajectory, 'joint_group_effort_controller/joint_trajectory',
             self.cmd_callback, 1)
         self.hardware_interface = HardwareInterface()
+
+        # Debug output timing control (2-second intervals)
+        self.last_debug_time = 0.0
+        self.debug_interval = 2.0  # seconds
 
     def cmd_callback(self, msg):
         joint_positions = msg.points[0].positions
@@ -54,19 +59,23 @@ class ServoInterface(Node):
              rb2_position + rb3_position, lb2_position + lb3_position]
         ])
 
-        # DEBUG: Print servo commands being sent
-        self.get_logger().info("🔧 SERVO INTERFACE - Joint Angles to Hardware:")
-        leg_names = ["Front-Right", "Front-Left", "Back-Right", "Back-Left"]
-        joint_names = ["Abduction", "Thigh", "Calf"]
+        # DEBUG: Print servo commands being sent (throttled to every 2 seconds)
+        current_time = time.time()
+        if current_time - self.last_debug_time >= self.debug_interval:
+            self.last_debug_time = current_time
 
-        for leg_idx in range(4):
-            leg_name = leg_names[leg_idx]
-            self.get_logger().info(f"  {leg_name}:")
-            for joint_idx in range(3):
-                angle_rad = joint_angles[joint_idx, leg_idx]
-                angle_deg = angle_rad * 180.0 / 3.14159
-                joint_name = joint_names[joint_idx]
-                self.get_logger().info(f"    {joint_name}: {angle_rad:.4f} rad ({angle_deg:.1f}°)")
+            self.get_logger().info("🔧 SERVO INTERFACE - Joint Angles to Hardware:")
+            leg_names = ["Front-Right", "Front-Left", "Back-Right", "Back-Left"]
+            joint_names = ["Abduction", "Thigh", "Calf"]
+
+            for leg_idx in range(4):
+                leg_name = leg_names[leg_idx]
+                self.get_logger().info(f"  {leg_name}:")
+                for joint_idx in range(3):
+                    angle_rad = joint_angles[joint_idx, leg_idx]
+                    angle_deg = angle_rad * 180.0 / 3.14159
+                    joint_name = joint_names[joint_idx]
+                    self.get_logger().info(f"    {joint_name}: {angle_rad:.4f} rad ({angle_deg:.1f}°)")
 
         self.hardware_interface.set_actuator_postions(joint_angles)
 
