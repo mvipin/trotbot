@@ -774,24 +774,133 @@ class TrotBotLegTester:
 
         return joint_angles_matrix, True
 
-    def test_all_vertical_sync(self, num_cycles=3, move_time=0.5):
-        """Test synchronized vertical movement of all four legs simultaneously
+    def _gradual_vertical_move_all_legs(self, start_positions, end_positions, step_size_mm, step_delay_seconds, movement_name):
+        """Helper function to perform gradual vertical movement for all legs simultaneously
 
         Parameters
         ----------
-        num_cycles : int
-            Number of complete up-down cycles to perform (default: 3)
-        move_time : float
-            Time to hold each position (seconds, default: 0.5s for coordination)
+        start_positions : dict
+            Dictionary with leg_index as key and position data as value
+        end_positions : dict
+            Dictionary with leg_index as key and target position data as value
+        step_size_mm : float
+            Vertical increment per step in millimeters
+        step_delay_seconds : float
+            Pause duration between each step
+        movement_name : str
+            Name of the movement for progress feedback
 
         Returns
         -------
         bool
             True if successful, False otherwise
         """
-        print(f"\n🔄 Synchronized Vertical Movement Test - ALL FOUR LEGS")
+        # Convert step size from mm to meters
+        step_size_m = step_size_mm / 1000.0
+
+        # Calculate total vertical distance for each leg
+        total_distances = {}
+        for leg_index in range(4):
+            start_z = start_positions[leg_index]['position'][2]
+            end_z = end_positions[leg_index]['position'][2]
+            total_distances[leg_index] = abs(end_z - start_z)
+
+        # Find maximum distance to determine number of steps
+        max_distance = max(total_distances.values())
+        num_steps = max(1, int(max_distance / step_size_m))
+
+        print(f"📊 Gradual {movement_name} Movement Analysis:")
+        print(f"   Step size: {step_size_mm}mm ({step_size_m:.3f}m)")
+        print(f"   Maximum travel distance: {max_distance*1000:.1f}mm")
+        print(f"   Number of incremental steps: {num_steps}")
+        print(f"   Step delay: {step_delay_seconds}s")
+        print(f"   Total movement time: {num_steps * step_delay_seconds:.1f}s")
+
+        try:
+            # Perform gradual movement step by step
+            for step in range(num_steps + 1):  # +1 to include final position
+                # Calculate interpolation factor (0.0 to 1.0)
+                if num_steps == 0:
+                    t = 1.0  # Single step case
+                else:
+                    t = step / num_steps
+
+                # Calculate intermediate positions for all legs
+                intermediate_positions = {}
+                for leg_index in range(4):
+                    start_pos = start_positions[leg_index]['position']
+                    end_pos = end_positions[leg_index]['position']
+
+                    # Linear interpolation for each coordinate
+                    intermediate_x = start_pos[0] + t * (end_pos[0] - start_pos[0])
+                    intermediate_y = start_pos[1] + t * (end_pos[1] - start_pos[1])
+                    intermediate_z = start_pos[2] + t * (end_pos[2] - start_pos[2])
+
+                    intermediate_positions[leg_index] = {
+                        'position': [intermediate_x, intermediate_y, intermediate_z],
+                        'name': start_positions[leg_index]['name']
+                    }
+
+                # Calculate current Z position for progress display
+                current_z_mm = intermediate_positions[0]['position'][2] * 1000
+                remaining_steps = num_steps - step
+
+                # Progress feedback
+                if step == 0:
+                    print(f"\n🚀 Starting gradual {movement_name} movement...")
+                elif step == num_steps:
+                    print(f"\n🎯 Final step: Reaching target position (Z={current_z_mm:.0f}mm)")
+                else:
+                    print(f"\n📍 Step {step}/{num_steps}: Z={current_z_mm:.0f}mm (remaining: {remaining_steps} steps)")
+
+                # Calculate joint angles for all legs at this intermediate position
+                joint_angles_matrix, success = self.calculate_synchronized_joint_matrix(
+                    intermediate_positions, f"{movement_name} Step {step}/{num_steps}"
+                )
+                if not success:
+                    print(f"❌ Failed at step {step} of gradual {movement_name} movement")
+                    return False
+
+                # Send coordinated command to all servos
+                self.hardware_interface.set_actuator_postions(joint_angles_matrix)
+
+                if step == num_steps:
+                    print(f"✅ Gradual {movement_name} movement completed - all legs at target position")
+                else:
+                    print(f"✅ Step {step} completed - all legs moved synchronously")
+
+                # Wait before next step (except for the final step)
+                if step < num_steps:
+                    time.sleep(step_delay_seconds)
+
+            return True
+
+        except Exception as e:
+            print(f"❌ Gradual {movement_name} movement failed at step {step}: {e}")
+            return False
+
+    def test_all_vertical_sync(self, num_cycles=3, move_time=0.5, step_size_mm=5, step_delay_seconds=0.5):
+        """Test synchronized vertical movement of all four legs simultaneously with gradual incremental steps
+
+        Parameters
+        ----------
+        num_cycles : int
+            Number of complete up-down cycles to perform (default: 3)
+        move_time : float
+            Time to hold each final position (seconds, default: 0.5s for coordination)
+        step_size_mm : float
+            Vertical increment per step in millimeters (default: 5mm)
+        step_delay_seconds : float
+            Pause duration between each incremental step (default: 0.5 seconds)
+
+        Returns
+        -------
+        bool
+            True if successful, False otherwise
+        """
+        print(f"\n🔄 Synchronized Gradual Vertical Movement Test - ALL FOUR LEGS")
         print(f"=" * 70)
-        print(f"🎯 All legs will move together in perfect synchronization")
+        print(f"🎯 All legs will move together with smooth incremental steps")
 
         # Define synchronized movement parameters for all legs
         # Each leg uses appropriate base position based on left/right side
@@ -800,7 +909,7 @@ class TrotBotLegTester:
             leg_name = self.kinematics.get_leg_name(leg_index)
             base_x = 0.0  # Directly below hip for all legs
             base_y = -0.03 if leg_index in [0, 2] else 0.03  # Right legs negative, left legs positive
-            z_low = -0.09   # 90mm below hip (ground level)
+            z_low = -0.12   # 120mm below hip (ground level)
             z_high = -0.06  # 60mm below hip (lifted position)
 
             leg_positions[leg_index] = {
@@ -813,10 +922,18 @@ class TrotBotLegTester:
                 'high_position': [base_x, base_y, z_high]
             }
 
-        print(f"📐 Synchronized movement parameters:")
-        print(f"   Cycles: {num_cycles}, Move time: {move_time}s per position")
-        print(f"   Total estimated time: {num_cycles * 2 * move_time:.1f}s ({num_cycles * 2} synchronized positions)")
-        print(f"   Vertical range: {z_low*1000:.0f}mm to {z_high*1000:.0f}mm ({(z_high-z_low)*1000:.0f}mm total)")
+        # Calculate movement timing estimates
+        vertical_distance_mm = (z_high - z_low) * 1000  # Convert to mm
+        steps_per_movement = max(1, int(abs(vertical_distance_mm) / step_size_mm))
+        gradual_move_time = steps_per_movement * step_delay_seconds
+        total_estimated_time = num_cycles * 2 * (gradual_move_time + move_time)
+
+        print(f"📐 Synchronized gradual movement parameters:")
+        print(f"   Cycles: {num_cycles}, Final hold time: {move_time}s per position")
+        print(f"   Gradual movement: {step_size_mm}mm steps with {step_delay_seconds}s delays")
+        print(f"   Steps per movement: {steps_per_movement}, Time per movement: {gradual_move_time:.1f}s")
+        print(f"   Total estimated time: {total_estimated_time:.1f}s")
+        print(f"   Vertical range: {z_low*1000:.0f}mm to {z_high*1000:.0f}mm ({abs(vertical_distance_mm):.0f}mm total)")
 
         # Display leg positions
         for leg_index in range(4):
@@ -840,38 +957,54 @@ class TrotBotLegTester:
         print(f"✅ Workspace validation passed for all legs")
 
         try:
-            # Start all legs at low position simultaneously
-            print(f"\n--- SYNCHRONIZED START: All legs to ground level ---")
+            # Start all legs at low position with gradual movement
+            print(f"\n--- SYNCHRONIZED START: Gradual movement to ground level ---")
 
-            # Prepare position data for synchronized calculation
-            start_positions = {}
+            # Get current positions (assume neutral start)
+            current_positions = {}
             for leg_index in range(4):
                 pos = leg_positions[leg_index]
-                start_positions[leg_index] = {
+                # Start from neutral position (approximate)
+                neutral_z = -0.075  # Approximate neutral height
+                current_positions[leg_index] = {
+                    'position': [pos['base_x'], pos['base_y'], neutral_z],
+                    'name': pos['name']
+                }
+
+            # Prepare target positions (ground level)
+            target_positions = {}
+            for leg_index in range(4):
+                pos = leg_positions[leg_index]
+                target_positions[leg_index] = {
                     'position': pos['low_position'],
                     'name': pos['name']
                 }
 
-            # Calculate joint angles for ALL legs simultaneously
-            start_joint_angles_matrix, success = self.calculate_synchronized_joint_matrix(
-                start_positions, "GROUND LEVEL"
-            )
-            if not success:
+            # Perform gradual movement to ground level
+            if not self._gradual_vertical_move_all_legs(
+                current_positions, target_positions, step_size_mm, step_delay_seconds, "GROUND LEVEL"
+            ):
                 return False
 
-            print(f"📡 Sending SINGLE coordinated command to all 12 servos simultaneously...")
-            print(f"   🎯 All legs will move to ground level together in one coordinated motion")
-            self.hardware_interface.set_actuator_postions(start_joint_angles_matrix)
-            print(f"✅ All 4 legs moved to ground level simultaneously")
+            print(f"✅ All 4 legs reached ground level with smooth gradual movement")
             time.sleep(move_time)
 
-            # Perform synchronized up-down cycles
-            print(f"\n--- SYNCHRONIZED CYCLES: {num_cycles} coordinated up-down movements ---")
+            # Perform synchronized up-down cycles with gradual movement
+            print(f"\n--- SYNCHRONIZED CYCLES: {num_cycles} gradual up-down movements ---")
             for cycle in range(1, num_cycles + 1):
-                # SYNCHRONIZED MOVE UP - All legs together
-                print(f"\n🔼 Cycle {cycle}/{num_cycles}: ALL LEGS UP MOVEMENT")
+                # GRADUAL SYNCHRONIZED MOVE UP - All legs together
+                print(f"\n🔼 Cycle {cycle}/{num_cycles}: GRADUAL ALL LEGS UP MOVEMENT")
 
-                # Prepare UP position data for all legs
+                # Current positions (ground level)
+                current_positions = {}
+                for leg_index in range(4):
+                    pos = leg_positions[leg_index]
+                    current_positions[leg_index] = {
+                        'position': pos['low_position'],
+                        'name': pos['name']
+                    }
+
+                # Target positions (lifted level)
                 up_positions = {}
                 for leg_index in range(4):
                     pos = leg_positions[leg_index]
@@ -880,24 +1013,29 @@ class TrotBotLegTester:
                         'name': pos['name']
                     }
 
-                # Calculate joint angles for ALL legs simultaneously
-                up_joint_angles_matrix, success = self.calculate_synchronized_joint_matrix(
-                    up_positions, f"UP (z={z_high*1000:.0f}mm)"
-                )
-                if not success:
+                # Perform gradual UP movement
+                if not self._gradual_vertical_move_all_legs(
+                    current_positions, up_positions, step_size_mm, step_delay_seconds, f"UP Cycle {cycle}"
+                ):
                     print(f"❌ Failed at cycle {cycle} UP movement, stopping synchronized test")
                     return False
 
-                print(f"📡 Sending SINGLE coordinated UP command to all 12 servos...")
-                print(f"   🎯 All 4 legs moving UP together in perfect synchronization")
-                self.hardware_interface.set_actuator_postions(up_joint_angles_matrix)
-                print(f"✅ All legs moved UP simultaneously")
+                print(f"✅ Cycle {cycle} UP movement completed - all legs lifted with smooth motion")
                 time.sleep(move_time)
 
-                # SYNCHRONIZED MOVE DOWN - All legs together
-                print(f"\n🔽 Cycle {cycle}/{num_cycles}: ALL LEGS DOWN MOVEMENT")
+                # GRADUAL SYNCHRONIZED MOVE DOWN - All legs together
+                print(f"\n🔽 Cycle {cycle}/{num_cycles}: GRADUAL ALL LEGS DOWN MOVEMENT")
 
-                # Prepare DOWN position data for all legs
+                # Current positions (lifted level)
+                current_positions = {}
+                for leg_index in range(4):
+                    pos = leg_positions[leg_index]
+                    current_positions[leg_index] = {
+                        'position': pos['high_position'],
+                        'name': pos['name']
+                    }
+
+                # Target positions (ground level)
                 down_positions = {}
                 for leg_index in range(4):
                     pos = leg_positions[leg_index]
@@ -906,22 +1044,19 @@ class TrotBotLegTester:
                         'name': pos['name']
                     }
 
-                # Calculate joint angles for ALL legs simultaneously
-                down_joint_angles_matrix, success = self.calculate_synchronized_joint_matrix(
-                    down_positions, f"DOWN (z={z_low*1000:.0f}mm)"
-                )
-                if not success:
+                # Perform gradual DOWN movement
+                if not self._gradual_vertical_move_all_legs(
+                    current_positions, down_positions, step_size_mm, step_delay_seconds, f"DOWN Cycle {cycle}"
+                ):
                     print(f"❌ Failed at cycle {cycle} DOWN movement, stopping synchronized test")
                     return False
 
-                print(f"📡 Sending SINGLE coordinated DOWN command to all 12 servos...")
-                print(f"   🎯 All 4 legs moving DOWN together in perfect synchronization")
-                self.hardware_interface.set_actuator_postions(down_joint_angles_matrix)
-                print(f"✅ All legs moved DOWN simultaneously")
+                print(f"✅ Cycle {cycle} DOWN movement completed - all legs lowered with smooth motion")
                 time.sleep(move_time)
 
-            print(f"\n✅ Synchronized vertical movement test completed successfully")
-            print(f"🎯 All four legs moved in perfect coordination through {num_cycles} cycles")
+            print(f"\n✅ Synchronized gradual vertical movement test completed successfully")
+            print(f"🎯 All four legs moved with smooth incremental steps through {num_cycles} cycles")
+            print(f"📊 Movement summary: {step_size_mm}mm steps, {step_delay_seconds}s delays, total coordination achieved")
             return True
 
         except KeyboardInterrupt:
@@ -972,7 +1107,11 @@ class TrotBotLegTester:
         print(f"    vertical [N]    - Run rapid vertical movement test (N cycles, default: 5)")
         print(f"  MULTI-LEG COMMANDS:")
         print(f"    all_neutral     - Move ALL legs to neutral position")
-        print(f"    all_vertical_sync [N] - Run synchronized vertical test on ALL legs (N cycles, default: 3)")
+        print(f"    all_vertical_sync [cycles] [step_size_mm] [step_delay_s]")
+        print(f"                    - Run gradual synchronized vertical test on ALL legs")
+        print(f"                    - cycles: Number of up-down cycles (default: 3)")
+        print(f"                    - step_size_mm: Vertical increment per step (default: 5mm)")
+        print(f"                    - step_delay_s: Pause between steps (default: 0.5s)")
         print(f"    test_coordination - Test coordinated movement of all legs")
         print(f"  CONTROL COMMANDS:")
         print(f"    leg_select [0-3] - Select active leg (0=FR, 1=FL, 2=BR, 3=BL)")
@@ -1024,8 +1163,14 @@ class TrotBotLegTester:
                     self.set_all_legs_neutral()
 
                 elif cmd.startswith('all_vertical_sync'):
-                    # Parse optional cycles parameter for synchronized vertical movement
+                    # Parse optional parameters for synchronized vertical movement
+                    # Format: all_vertical_sync [cycles] [step_size_mm] [step_delay_seconds]
                     parts = cmd.split()
+                    cycles = 3  # Default
+                    step_size_mm = 5  # Default
+                    step_delay_seconds = 0.5  # Default
+
+                    # Parse cycles parameter
                     if len(parts) > 1:
                         try:
                             cycles = int(parts[1])
@@ -1035,11 +1180,32 @@ class TrotBotLegTester:
                         except ValueError:
                             print(f"❌ Invalid cycles: '{parts[1]}'. Must be a number")
                             continue
-                    else:
-                        cycles = 3  # Default for synchronized movement
 
-                    print(f"🔄 Running SYNCHRONIZED vertical movement test on ALL legs with {cycles} cycles")
-                    self.test_all_vertical_sync(num_cycles=cycles)
+                    # Parse step_size_mm parameter
+                    if len(parts) > 2:
+                        try:
+                            step_size_mm = float(parts[2])
+                            if step_size_mm <= 0:
+                                print(f"❌ Invalid step size: {step_size_mm}mm. Must be > 0")
+                                continue
+                        except ValueError:
+                            print(f"❌ Invalid step size: '{parts[2]}'. Must be a number")
+                            continue
+
+                    # Parse step_delay_seconds parameter
+                    if len(parts) > 3:
+                        try:
+                            step_delay_seconds = float(parts[3])
+                            if step_delay_seconds < 0:
+                                print(f"❌ Invalid step delay: {step_delay_seconds}s. Must be >= 0")
+                                continue
+                        except ValueError:
+                            print(f"❌ Invalid step delay: '{parts[3]}'. Must be a number")
+                            continue
+
+                    print(f"🔄 Running SYNCHRONIZED vertical movement test on ALL legs")
+                    print(f"   Parameters: {cycles} cycles, {step_size_mm}mm steps, {step_delay_seconds}s delay")
+                    self.test_all_vertical_sync(num_cycles=cycles, step_size_mm=step_size_mm, step_delay_seconds=step_delay_seconds)
 
                 elif cmd == 'test_coordination':
                     self.test_coordination()
@@ -1083,7 +1249,7 @@ def main():
     parser.add_argument("--vertical", "-v", type=int, nargs='?', const=5, metavar='CYCLES',
                        help="Run rapid vertical foot movement test (default: 5 cycles)")
     parser.add_argument("--vertical-sync", "-vs", type=int, nargs='?', const=3, metavar='CYCLES',
-                       help="Run synchronized vertical movement test on ALL legs (default: 3 cycles)")
+                       help="Run gradual synchronized vertical movement test on ALL legs (default: 3 cycles)")
     parser.add_argument("--coordination", "-c", action="store_true",
                        help="Run coordinated four-leg movement test")
     parser.add_argument("--leg", "-l", type=int, choices=[0,1,2,3], default=0,
