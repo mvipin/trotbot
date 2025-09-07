@@ -5,7 +5,7 @@
 champ_teleop:
   ros__parameters:
     # Basic movement parameters (matches gamepad_controller.yaml slow mode)
-    speed: 0.15              # Linear speed - slow mode for safety
+    speed: 0.20              # Linear speed - slow mode for safety
     turn: 1.0                # Angular speed - conservative turning
     
     # Joystick button mappings (matches gamepad_controller.yaml)
@@ -13,6 +13,7 @@ champ_teleop:
       deadman_button: 3      # Y button (Nintendo Pro) / Triangle (PS) / Y (Xbox) - must be held for all control
       strafe_button: 4       # L1/LB button - enables strafing mode (sideways movement)
       pose_button: 5         # R1/RB button - enables yaw control when held
+      reset_button: 0        # B button (Nintendo Pro) / B (Xbox) / Circle (PS) - reset to neutral pose
       
       # Axis mappings (matches gamepad_controller.yaml)
       linear_axis: 1         # Left stick Y - forward/backward movement
@@ -27,6 +28,9 @@ champ_teleop:
       yaw_scale: 0.436332    # ±25° yaw range (±0.436 radians)
       height_scale: 0.5      # 0.5m height adjustment range
 
+      # Deadband parameters to prevent small joystick drift from triggering pose changes
+      axis_deadband: 0.05      # Ignore joystick movements smaller than 5%
+
 # Alternative fast mode configuration (uncomment to use)
 # champ_teleop:
 #   ros__parameters:
@@ -39,6 +43,7 @@ champ_teleop:
 #       deadman_button: 3
 #       strafe_button: 4
 #       pose_button: 5
+#       reset_button: 0
 #       linear_axis: 1
 #       angular_axis: 0
 #       roll_axis: 3
